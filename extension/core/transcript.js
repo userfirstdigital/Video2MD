@@ -76,9 +76,9 @@ export function markdown({ title, source, text }) {
       .replace(/^(-|\d+[.)])(?=\s)/, item => item.slice(0, -1) + "\\" + item.at(-1))).join("\n\n") + "\n";
 }
 
-export function filename(title) {
+export function filename(title, extension = ".md") {
   const name = String(title || "").normalize("NFKC").replace(/[<>:"/\\|?*\u0000-\u001f]/g, " ")
     .replace(/\s+/g, " ").trim().replace(/^[.]+|[. ]+$/g, "");
   const safe = [...name].slice(0, 100).join("").trim().replace(/[. ]+$/, "");
-  return (!safe || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(safe) ? "transcript" : safe) + ".md";
+  return (!safe || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(safe) ? "transcript" : safe) + extension;
 }

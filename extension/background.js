@@ -1,6 +1,7 @@
 import { inspectPage } from "./probe.js";
 import { publicPage, sourceFrom } from "./core/source.js";
-import { joinCues, parseCaptions } from "./core/transcript.js";
+import { vidalyticsMedia } from "./core/vidalytics.js";
+import { filename, joinCues, parseCaptions } from "./core/transcript.js";
 
 function collect(frames, tab) {
   const top = frames.find(frame => frame.frameId === 0)?.result;
@@ -113,19 +114,20 @@ function stop(key) {
   port?.disconnect();
 }
 
-async function run(key, state, candidate) {
+async function run(key, state, candidate, type = "run") {
   if (active.has(key)) return;
   const next = { ...state, result: null, error: "", status: "", selected: candidate.key };
+  const lessonTitle = state.preferPageTitle ? state.title : candidate.provider === "Vidalytics" && candidate.title;
   const finish = (result) => ({
     ...next,
     progress: "",
     result: {
       ...result,
-      title: state.preferPageTitle ? state.title : result.title || candidate.title,
+      title: lessonTitle || result.title || candidate.title,
       source: candidate.source,
     },
   });
-  if (candidate.text) {
+  if (type === "run" && candidate.text) {
     await save(key, finish({ text: candidate.text, language: candidate.language, method: "Existing captions" }));
     return;
   }
@@ -142,6 +144,7 @@ async function run(key, state, candidate) {
   }
   port.onMessage.addListener(message => {
     if (message.type === "progress") update({ ...next, progress: message.message });
+    if (message.type === "downloaded") update({ ...next, progress: "", status: "Saved " + message.name + " in Downloads." }, true);
     if (message.type === "result") update(finish(message.result), true);
     if (message.type === "error") update({ ...next, error: message.error, progress: "" }, true);
   });
@@ -153,7 +156,7 @@ async function run(key, state, candidate) {
     update({ ...next, error, progress: "" }, true);
   });
   try {
-    port.postMessage({ type: "run", url: candidate.url, source: candidate.source });
+    port.postMessage({ type, url: candidate.url, source: candidate.source });
   } catch {
     stop(key);
     await save(key, { ...next, error: "Chrome could not start the local helper.", progress: "" });
@@ -179,6 +182,15 @@ async function handle(message, key) {
     const candidate = state.candidates.find(item => item.key === message.candidate);
     if (candidate) await run(key, state, candidate);
   }
+  if (message.type === "downloadVideo") {
+    const candidate = state.candidates.find(item => item.key === message.candidate);
+    if (candidate?.provider === "Acquisition.com") return run(key, state, candidate, "downloadVideo");
+    if (candidate?.provider !== "Vidalytics") throw new Error("Select a Vidalytics video to download.");
+    const media = await vidalyticsMedia(candidate.url).catch(() => {
+      throw new Error("Could not load the MP4 from the Vidalytics player.");
+    });
+    await chrome.downloads.download({ url: media.url, filename: filename(candidate.title, ".mp4"), conflictAction: "uniquify" });
+  }
   if (message.type === "record" && state.fallback && !active.has(key)) {
     const id = crypto.randomUUID();
     await save(id, { title: state.title, candidates: [], fallback: state.fallback, recording: true });
@@ -186,9 +198,40 @@ async function handle(message, key) {
   }
 }
 
+let updating = false;
+
+async function updateExtension() {
+  await Promise.allSettled([...queues.values()]);
+  const views = await chrome.runtime.getContexts({ contextTypes: ["TAB"] });
+  if (active.size || queues.size || views.some(view => view.documentUrl?.startsWith(chrome.runtime.getURL("job.html") + "?id="))) {
+    throw new Error("Finish any Video2MD jobs and close recording tabs before updating.");
+  }
+  const result = await chrome.runtime.sendNativeMessage(HOST, { type: "update" }).catch(() => {
+    throw new Error("Chrome could not start the updater. Register the native helper from this checkout and try again.");
+  });
+  if (result?.type !== "updated") throw new Error(result?.error || "The helper could not update Video2MD.");
+  await chrome.storage.local.set({ updatedRevision: result.revision });
+}
+
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
-  if (sender.url !== chrome.runtime.getURL("job.html") || !Number.isInteger(message?.tabId)) return;
-  if (!["scan", "run", "cancel", "record"].includes(message.type)) return;
+  if (sender.url !== chrome.runtime.getURL("job.html")) return;
+  if (updating) {
+    reply({ error: "An extension update is in progress." });
+    return;
+  }
+  if (message?.type === "update") {
+    updating = true;
+    updateExtension().then(() => {
+      reply({ ok: true });
+      chrome.runtime.reload();
+    }, error => {
+      updating = false;
+      reply({ error: error.message });
+    });
+    return true;
+  }
+  if (!Number.isInteger(message?.tabId)) return;
+  if (!["scan", "run", "cancel", "record", "downloadVideo"].includes(message.type)) return;
   const key = tabKey(message.tabId);
   inOrder(key, () => handle(message, key)).then(
     () => reply({ ok: true }),

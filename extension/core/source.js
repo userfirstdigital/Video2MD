@@ -1,5 +1,5 @@
 const providerNames = {
-  youtube: "YouTube", vimeo: "Vimeo", wistia: "Wistia", loom: "Loom", skool: "Skool",
+  youtube: "YouTube", vimeo: "Vimeo", wistia: "Wistia", loom: "Loom", skool: "Skool", vidalytics: "Vidalytics", offers: "Acquisition.com",
 };
 
 export function httpsUrl(value) {
@@ -45,6 +45,17 @@ export function sourceFrom(value) {
     if (!/^[a-z\d]{10}$/.test(id ?? "")) return null;
     provider = "wistia";
     canonical = "https://fast.wistia.net/embed/iframe/" + id;
+  } else if (["acquisition.com", "www.acquisition.com"].includes(host)
+      && /^\/training\/offers(?:[2-9]|10|freebonus)?\/?$/.test(path)) {
+    provider = "offers";
+    id = parts[1];
+    canonical = "https://www.acquisition.com/training/" + id;
+  } else if (host === "fast.vidalytics.com") {
+    const embed = path.match(/^\/embeds\/([\w-]{1,64}\/[\w-]{1,128})\/(?:loader\.min\.js|player\.min\.js|player\.settings\.json)$/);
+    if (!embed) return null;
+    provider = "vidalytics";
+    id = embed[1];
+    canonical = url.origin + "/embeds/" + id + "/player.settings.json";
   } else if (host === "stream.mux.com") {
     id = path.match(/^\/([a-zA-Z\d_-]{6,200})\.m3u8$/)?.[1];
     if (!id) return null;

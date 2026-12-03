@@ -15,7 +15,9 @@
         <h1>Video2MD</h1>
         <p>Video to Markdown</p>
       </div>
+      <button id="updateExtension" class="secondary" hidden>Update extension</button>
     </header>
+    <p id="updateStatus" role="status" hidden></p>
     <section aria-label="Transcript controls">
       <p id="page" class="page" hidden></p>
       <label id="choice" hidden>Video <select id="videos"></select></label>
@@ -24,6 +26,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
           Get transcript
         </button>
+        <button id="downloadVideo" class="secondary" hidden>Download video</button>
         <button id="record" class="secondary record" aria-label="Record tab audio" title="Record audio from the video tab" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-3 0h6"/></svg>
           <span>Record tab audio</span>

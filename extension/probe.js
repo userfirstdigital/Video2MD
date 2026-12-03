@@ -54,6 +54,14 @@ export async function inspectPage() {
     wistia(script.src.match(/\/embed\/([a-z0-9]{10})\.js(?:[?#]|$)/)?.[1]);
   }
 
+  for (const script of document.querySelectorAll("script[src*='fast.vidalytics.com/embeds/']")) {
+    const embed = script.src.match(/^https:\/\/fast\.vidalytics\.com\/embeds\/[\w-]+\/([\w-]+)\//);
+    if (embed && document.getElementById("vidalytics_embed_" + embed[1])) {
+      add(script.src, document.querySelector("#rs-course h1")?.textContent);
+      out.playable = true;
+    }
+  }
+
   const isSkool = /(?:^|\.)skool\.com$/.test(location.hostname) && /\/classroom\//.test(location.pathname);
   if (isSkool) {
     const lessonId = new URLSearchParams(location.search).get("md");

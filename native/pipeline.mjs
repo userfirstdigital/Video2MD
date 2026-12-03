@@ -1,10 +1,12 @@
 import { execFile } from "node:child_process";
-import { access, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { access, link, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { sourceFrom, publicPage } from "../extension/core/source.js";
-import { markdown, parseCaptions } from "../extension/core/transcript.js";
+import { filename, markdown, parseCaptions } from "../extension/core/transcript.js";
+import { acquisitionLesson } from "./acquisition.mjs";
+import { vidalyticsMedia } from "../extension/core/vidalytics.js";
 import { loomCaptions } from "./loom.mjs";
 
 const exec = promisify(execFile);
@@ -125,9 +127,18 @@ export async function fromAudio(path, options = {}) {
 export async function fromVideo(value, {
   source, captionsOnly = false, signal, progress = () => {}, model = defaultModel,
 } = {}) {
-  const video = sourceFrom(value);
+  const direct = sourceFrom(value);
+  const video = direct && direct.provider !== "Acquisition.com" ? direct : await acquisitionLesson(value, signal);
   if (!video) throw new UserError("Use a supported video URL. For Skool, use the extension on the lesson page.");
-  const args = ytArgs(video.url, source);
+  let media;
+  if (video.provider === "Vidalytics") {
+    media = await vidalyticsMedia(video.url, signal).catch(() => {
+      signal?.throwIfAborted();
+      throw new UserError("Could not load the MP4 from the Vidalytics player.");
+    });
+  }
+  const mediaUrl = media?.url ?? video.url;
+  const args = ytArgs(mediaUrl, source);
   return temporary(async dir => {
     progress("Checking the video for captions…");
     if (video.provider === "Loom") {
@@ -139,25 +150,26 @@ export async function fromVideo(value, {
     }
     let info;
     try {
-      info = await lookup(video.url, args, dir, signal);
+      info = await lookup(mediaUrl, args, dir, signal);
     } catch (error) {
       if (error instanceof UserError) throw error;
       throw commandError(error, "Install yt-dlp to fetch captions and audio.",
         "The helper could not open this video. If it plays in Chrome, try recording tab audio.");
     }
-    const title = typeof info.title === "string" && video.provider !== "Skool" ? info.title.slice(0, 250) : undefined;
+    const rawTitle = video.title || media?.title || info.title;
+    const title = typeof rawTitle === "string" && video.provider !== "Skool" ? rawTitle.slice(0, 250) : undefined;
     const existing = await captions(info, args, dir, signal);
     if (existing) return { title, ...existing };
     if (captionsOnly) throw new UserError("No readable captions were found.");
     await ensureWhisper(model);
-    if (info.duration > 7200) throw new UserError("Videos longer than two hours cannot be transcribed in one pass.");
+    if ((media?.duration ?? info.duration) > 7200) throw new UserError("Videos longer than two hours cannot be transcribed in one pass.");
     progress("No readable captions. Getting audio for transcription…");
     try {
       await run("yt-dlp", [
         ...args, "--max-filesize", "256M", "--match-filters", "!is_live & duration <=? 7200",
         // A provider may only offer combined streams, including a large original.
         // Transcription needs the audio, so prefer a smaller combined rendition.
-        "-f", "bestaudio/worst", "-o", "media.%(ext)s", "--", video.url,
+        "-f", "bestaudio/worst", "-o", "media.%(ext)s", "--", mediaUrl,
       ], dir, signal, 45 * 60_000);
     } catch (error) {
       throw commandError(error, "Install yt-dlp to get the audio.",
@@ -170,6 +182,37 @@ export async function fromVideo(value, {
     }
     return { title, ...await transcribe(input, dir, { model, signal, progress }) };
   });
+}
+
+export async function downloadOffersVideo(value, { signal, progress = () => {} } = {}) {
+  if (sourceFrom(value)?.provider !== "Acquisition.com") throw new UserError("Open an Offers course lesson.");
+  const lesson = await acquisitionLesson(value, signal);
+  if (!lesson) throw new UserError("Could not find the lesson’s Mux player.");
+  const downloads = join(homedir(), "Downloads");
+  await mkdir(downloads, { recursive: true });
+  const dir = await mkdtemp(join(downloads, ".video2md-"));
+  try {
+    progress("Downloading the lesson video and audio…");
+    try {
+      await run("yt-dlp", [...ytArgs(lesson.url, value), "--abort-on-unavailable-fragments",
+        "-N", "4", "-f", "bv[ext=mp4]+ba/b[ext=mp4]", "--merge-output-format", "mp4",
+        "-o", "lesson.%(ext)s", "--", lesson.url], dir, signal, 45 * 60_000);
+    } catch (error) {
+      throw commandError(error, "Install yt-dlp to download this lesson.", "The video download failed. Check yt-dlp, FFmpeg and the connection.");
+    }
+    const base = filename(lesson.title || "Offers lesson", "");
+    for (let i = 0; ; i++) {
+      const name = base + (i ? " (" + i + ")" : "") + ".mp4";
+      try {
+        await link(join(dir, "lesson.mp4"), join(downloads, name));
+        return name;
+      } catch (error) {
+        if (error.code !== "EEXIST") throw error;
+      }
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 }
 
 export function toMarkdown(result, { title, source } = {}) {

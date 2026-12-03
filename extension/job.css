@@ -131,3 +131,6 @@ pre {
 .popup .record { width: 36px; padding: 0; }
 .popup .record span { display: none; }
 .popup pre { max-height: 12rem; font-size: .88rem; }
+
+#updateExtension { margin-left: auto; }
+#updateStatus { padding: .6rem 1rem 0; color: var(--muted); }

@@ -1,7 +1,8 @@
 import { mkdtemp, open, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fromAudio, fromVideo, ensureWhisper, defaultModel, recordingLimit, UserError } from "./pipeline.mjs";
+import { downloadOffersVideo, fromAudio, fromVideo, ensureWhisper, defaultModel, recordingLimit, UserError } from "./pipeline.mjs";
+import { updateCheckout } from "./update.mjs";
 
 const controller = new AbortController();
 const { signal } = controller;
@@ -45,6 +46,14 @@ for (const name of ["SIGTERM", "SIGINT"]) process.on(name, () => {
 
 try {
   for await (const msg of messages()) {
+    if (msg?.type === "update" && !recording) {
+      send({ type: "updated", ...await updateCheckout(undefined, signal) });
+      break;
+    }
+    if (msg?.type === "downloadVideo" && !recording) {
+      send({ type: "downloaded", name: await downloadOffersVideo(msg.url, { signal, progress }) });
+      break;
+    }
     if (msg?.type === "run" && !recording) {
       const result = await fromVideo(msg.url, { source: msg.source, model, signal, progress });
       send({ type: "result", result });

@@ -16,7 +16,7 @@ Video2MD finds videos in your active tab and uses existing captions when it can.
 | Linux | Verified in Chromium on Debian 12 ARM64. The installer also supports Google Chrome on Linux. |
 | Windows | A Windows native helper launcher and registration are still needed. |
 
-Video2MD supports **YouTube, Vimeo, Wistia, Loom, and Skool**. It can also read standard HTML video caption tracks exposed by other sites. Skool lessons use the current lesson’s embedded player or Mux stream. Access to captions and audio varies by video and provider.
+Video2MD supports **YouTube, Vimeo, Wistia, Loom, Vidalytics, and Skool**. It can also read standard HTML video caption tracks exposed by other sites. Skool lessons use the current lesson’s embedded player or Mux stream. Access to captions and audio varies by video and provider.
 
 Captions exposed directly by the page can be exported with the extension alone. Fetching media and transcribing audio require the native helper. macOS and Linux use the same Whisper Base model file with their respective builds of the transcription tools.
 
@@ -66,11 +66,23 @@ npm run install:chrome -- YOUR_EXTENSION_ID --browser chromium
 
 To use another model, append `--model /absolute/path/to/model.bin`. On Linux, if you start the browser with a custom user data directory, set `CHROME_USER_DATA_DIR` to the same absolute path when registering the helper. If you move the checkout, load the extension from its new location and register the helper again.
 
+### Update from Chrome
+
+Open the Video2MD popup and click **Update extension**. The registered native helper fetches the current Git branch’s upstream and fast-forwards the checkout. Keep **Developer mode** enabled in Chrome so it can reload the unpacked extension. Reopen the popup to see the installed commit. This also reloads changes you have already pulled on this computer.
+
+For an older installation that predates the button, run `git pull --ff-only` in the checkout and click **Reload** on Video2MD in `chrome://extensions` once. The extension folder and registered helper should come from the same checkout.
+
 ## Use the extension
 
 1. Open a video or Skool lesson and click the **Video2MD** toolbar icon. If the player loads on demand, press play briefly before opening the popup.
 2. Select the video if there’s more than one, then click **Get transcript**. You can close the popup while it works and reopen it on the same tab.
 3. Use **Copy Markdown**, the overlapping squares, or **Download Markdown**, the down arrow. A checkmark confirms that the copy reached your clipboard.
+
+### Download an Acquisition.com course video
+
+Open a lesson in the [$100M Sales Teams course](https://www.acquisition.com/salesstart) and click **Video2MD → Download video**. Chrome saves the MP4 supplied by the lesson’s Vidalytics player. The video download works without the native helper.
+
+The [$100M Offers course](https://www.acquisition.com/training/offers) streams video and audio separately through Mux. Click **Download video** to have the native helper combine them into an MP4 in your home Downloads folder. You can close the popup while it works. Use **Get transcript** on the same lesson for a Markdown transcript.
 
 ### When a video can only play in the tab
 
@@ -89,6 +101,9 @@ The CLI uses the same caption selection, speech recognition, and Markdown format
 ```sh
 # Print existing captions as Markdown.
 node native/cli.mjs 'https://www.youtube.com/watch?v=jNQXAC9IVRw' --captions-only
+
+# Transcribe an Acquisition.com sales course lesson.
+node native/cli.mjs 'https://www.acquisition.com/salesstart' --output sales-strategy.md
 
 # Transcribe a local file and save the result.
 node native/cli.mjs --audio ./lesson.webm --title 'Lesson transcript' --output transcript.md

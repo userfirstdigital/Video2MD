@@ -33,3 +33,22 @@ test("Skool does not export the previous video after client-side lesson navigati
   assert.ok(result.items.some(item => item.url === "https://stream.mux.com/current123.m3u8?token=abc.def.ghi"));
   assert.ok(result.items.every(item => !item.url.includes("original123")));
 });
+
+test("only exposes Vidalytics scripts belonging to a mounted player", async () => {
+  const base = "https://fast.vidalytics.com/embeds/account/";
+  const document = {
+    title: "Sales course",
+    querySelectorAll: selector => selector.includes("fast.vidalytics.com") ? [
+      { src: base + "lesson1/loader.min.js" }, { src: base + "lesson2/loader.min.js" },
+    ] : [],
+    querySelector: selector => selector === "#rs-course h1" ? { textContent: "Recruiting" } : null,
+    getElementById: id => id === "vidalytics_embed_lesson2" ? {} : null,
+  };
+  const result = await runInNewContext("(" + inspectPage.toString() + ")()", {
+    location: new URL("https://www.acquisition.com/sales-recruiting-who"), document, URL, URLSearchParams,
+  });
+  assert.equal(result.items.length, 2);
+  assert.equal(result.items[1].url, base + "lesson2/loader.min.js");
+  assert.equal(result.items[1].title, "Recruiting");
+  assert.equal(result.playable, true);
+});

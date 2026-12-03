@@ -1,14 +1,15 @@
 {
   "manifest_version": 3,
   "name": "Video2MD",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "minimum_chrome_version": "116",
   "description": "Save clean Markdown transcripts from videos in the current tab.",
   "permissions": [
     "activeTab",
     "scripting",
     "storage",
-    "nativeMessaging"
+    "nativeMessaging",
+    "downloads"
   ],
   "host_permissions": [
     "https://*.youtube.com/*",
@@ -18,7 +19,8 @@
     "https://*.wistia.com/*",
     "https://*.wistia.net/*",
     "https://*.skool.com/*",
-    "https://stream.mux.com/*"
+    "https://stream.mux.com/*",
+    "https://fast.vidalytics.com/*"
   ],
   "action": {
     "default_title": "Video2MD",

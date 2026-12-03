@@ -9,7 +9,29 @@ let active;
 let busy = false;
 let tabId;
 const popup = !id;
-if (popup) document.body.classList.add("popup");
+if (popup) {
+  document.body.classList.add("popup");
+  el.updateExtension.hidden = false;
+  el.updateExtension.addEventListener("click", async () => {
+    el.updateExtension.disabled = true;
+    el.updateStatus.hidden = false;
+    el.updateStatus.textContent = "Checking the repository…";
+    try {
+      const reply = await chrome.runtime.sendMessage({ type: "update" });
+      if (reply?.error) throw new Error(reply.error);
+    } catch (cause) {
+      el.updateStatus.textContent = cause.message || "Could not update Video2MD.";
+    } finally {
+      el.updateExtension.disabled = false;
+    }
+  });
+  const { updatedRevision } = await chrome.storage.local.get("updatedRevision");
+  if (updatedRevision) {
+    el.updateStatus.hidden = false;
+    el.updateStatus.textContent = "Updated to " + updatedRevision + ".";
+    await chrome.storage.local.remove("updatedRevision");
+  }
+}
 
 function status(message = "") { el.status.textContent = message; }
 function error(message = "") {
@@ -18,6 +40,8 @@ function error(message = "") {
 }
 function update() {
   el.run.hidden = !job?.candidates.length;
+  el.downloadVideo.hidden = !job?.candidates.some(item => item.key === el.videos.value && ["Vidalytics", "Acquisition.com"].includes(item.provider));
+  el.downloadVideo.disabled = busy;
   el.record.hidden = !job?.fallback;
   el.hint.hidden = !job?.fallback || busy || Boolean(popup && job.candidates.length && !job.error);
   el.cancel.hidden = popup ? !job?.progress : !active;
@@ -114,6 +138,7 @@ async function request(type, candidate) {
   try {
     const reply = await chrome.runtime.sendMessage({ type, tabId, candidate, revision: job?.revision });
     if (reply?.error) throw new Error(reply.error);
+    return reply?.ok;
   } catch (cause) {
     error(cause.message || "Could not reach the extension. Reopen the popup and try again.");
   }
@@ -124,6 +149,17 @@ el.run.addEventListener("click", async () => {
   busy = true;
   update();
   await request("run", el.videos.value);
+  busy = Boolean(job?.progress);
+  update();
+});
+
+el.videos.addEventListener("change", update);
+el.downloadVideo.addEventListener("click", async () => {
+  if (busy) return;
+  busy = true;
+  update();
+  const candidate = job.candidates.find(item => item.key === el.videos.value);
+  if (await request("downloadVideo", candidate.key) && candidate.provider === "Vidalytics") status("Video download started.");
   busy = Boolean(job?.progress);
   update();
 });
