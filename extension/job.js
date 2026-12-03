@@ -18,7 +18,7 @@ if (popup) {
     el.updateStatus.textContent = "Checking the repository…";
     try {
       const reply = await chrome.runtime.sendMessage({ type: "update" });
-      if (reply?.error) throw new Error(reply.error);
+      if (!reply?.ok) throw new Error(reply?.error || "Open chrome://extensions and click Reload on Video2MD once to activate the updater.");
     } catch (cause) {
       el.updateStatus.textContent = cause.message || "Could not update Video2MD.";
     } finally {
