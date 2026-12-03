@@ -1,3 +1,4 @@
+import { salesLesson } from "./core/acquisition.js";
 import { inspectPage } from "./probe.js";
 import { publicPage, sourceFrom } from "./core/source.js";
 import { vidalyticsMedia } from "./core/vidalytics.js";
@@ -98,12 +99,16 @@ async function scan(tab, key, previous) {
   const inject = (target) => chrome.scripting.executeScript({ target, world: "MAIN", func: inspectPage });
   const frames = await inject({ tabId: tab.id, allFrames: true })
     .catch(() => inject({ tabId: tab.id }).catch(() => []));
+  const state = { ...collect(frames, tab), url, revision };
+  if (!state.candidates.some(item => item.provider === "Vidalytics")) {
+    const lesson = await salesLesson(url).catch(() => null);
+    if (lesson) state.candidates.unshift({ ...lesson, source: state.page });
+  }
   const current = await chrome.tabs.get(tab.id);
   if (current.url !== url || (frames.find(frame => frame.frameId === 0)?.result?.url ?? url) !== url) {
     await chrome.storage.session.remove(key);
     throw new Error("The tab changed while scanning. Reopen the popup to scan the current video.");
   }
-  const state = { ...collect(frames, tab), url, revision };
   await prune(key, new TextEncoder().encode(JSON.stringify(state)).length + 1_100_000);
   await save(key, state);
 }
